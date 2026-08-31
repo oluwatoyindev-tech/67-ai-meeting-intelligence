@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MeetMind — AI Meeting Intelligence</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="wrap" style="max-width:980px;padding:36px 20px">
+    <div style="text-align:center;margin-bottom:20px"><h1 style="font-size:2rem">🎧 MeetMind</h1><p class="muted">Turn a meeting transcript into a summary, action items and decisions.</p><span class="badge" id="provider"></span></div>
+    <div class="grid g2" style="align-items:start">
+      <div class="card pad">
+        <div class="field"><label>Transcript</label><textarea id="transcript" rows="16" placeholder="Paste the meeting transcript…&#10;&#10;Ada: I'll send the report by Friday.&#10;Marcus: We decided to go with option B.&#10;Lena: I need to update the docs and schedule a review."></textarea></div>
+        <button class="btn primary block" id="go" onclick="analyze()">Analyse meeting</button>
+      </div>
+      <div id="results"><p class="muted center" style="padding:40px 0">Results will appear here.</p></div>
+    </div>
+  </div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  fetch("/api/health").then(r => r.json()).then(h => { $("provider").textContent = h.provider === "anthropic" ? "Claude summary" : "built-in extraction"; $("provider").className = "badge " + (h.provider === "anthropic" ? "ok" : "warn"); });
+  async function analyze() {
+    const transcript = $("transcript").value; if (transcript.trim().length < 40) return alert("Please paste a transcript.");
+    $("go").disabled = true; $("go").textContent = "Analysing…";
+    try {
+      const r = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transcript }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error);
+      $("results").innerHTML = `
+        <div class="card pad" style="margin-bottom:12px"><h3 style="margin-bottom:8px">📝 Summary</h3><div style="white-space:pre-wrap;line-height:1.6;font-size:.92rem">${esc(d.summary)}</div></div>
+        <div class="card pad" style="margin-bottom:12px"><h3 style="margin-bottom:8px">✅ Action items (${d.actions.length})</h3>${d.actions.length ? `<ul style="margin-left:18px;line-height:1.8">${d.actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted">None detected.</p>`}</div>
+        <div class="card pad"><h3 style="margin-bottom:8px">🤝 Decisions (${d.decisions.length})</h3>${d.decisions.length ? `<ul style="margin-left:18px;line-height:1.8">${d.decisions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted">None detected.</p>`}</div>`;
+    } catch (e) { alert(e.message); }
+    $("go").disabled = false; $("go").textContent = "Analyse meeting";
+  }
+</script>
+</body>
+</html>
